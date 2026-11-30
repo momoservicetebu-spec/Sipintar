@@ -219,10 +219,10 @@ async function initApp() {
   if (roles.includes('ADMIN_KURIKULUM')) {
     document.getElementById('menu-admin-kurikulum').classList.remove('hidden');
   }
-
-  if (roles.includes('TENDIK') && !roles.includes('GURU')) {
+  if (roles.includes('TENDIK') || roles.includes('ADMIN_KURIKULUM')) {
     document.getElementById('menu-tendik').classList.remove('hidden');
-  } else {
+  }
+  if (!roles.includes('TENDIK') || roles.includes('GURU')) {
     document.getElementById('menu-guru').classList.remove('hidden');
     if (currentUser.mapel) {
       document.getElementById('gen-mapel').value = currentUser.mapel;
@@ -231,6 +231,7 @@ async function initApp() {
     }
     await muatJurnalGuru();
   }
+  initFormTendikDefault();
 
   await muatRiwayat();
   if (roles.includes('ADMIN_KURIKULUM') && String(currentUser.userId).startsWith('ADMIN')) {
@@ -862,30 +863,413 @@ function cetakPaketSupervisi() {
   switchTab('print');
 }
 
+// =========================================================================
+// MODUL E-KINERJA HARIAN TENDIK (TERINTEGRASI SIPINTAR)
+// =========================================================================
+const DATABASE_TEMPLATE_TENDIK = {
+  // 1. PENATA LAYANAN OPERASIONAL (KA. TU, SIMANJA, ASET, IT, PERPUS, LABORAN)
+  plo_katu_prog: {
+    target: 'Trajectory',
+    aksi: 'Perencanaan & Pengorganisasian Layanan Ketatausahaan Sekolah',
+    kegiatan: 'Menyusun program kerja ketatausahaan, pembagian uraian tugas staf TU, dan jadwal layanan administrasi sekolah',
+    realisasi: '1 Dokumen Program Kerja TU',
+    selesai: true
+  },
+  plo_katu_supervisi: {
+    target: 'Non-Trajectory',
+    aksi: 'Supervisi, Koordinasi & Pembinaan Tenaga Kependidikan',
+    kegiatan: 'Melaksanakan rapat koordinasi, memantau disiplin kerja, dan mengevaluasi capaian layanan harian staf Tata Usaha',
+    realisasi: '1 Laporan Evaluasi Layanan',
+    selesai: false
+  },
+  plo_katu_naskah: {
+    target: 'Non-Trajectory',
+    aksi: 'Pengendalian Mutu Naskah Dinas & Administrasi Sekolah',
+    kegiatan: 'Memeriksa dan memverifikasi konsep surat dinas, SK pembagian tugas, serta kelengkapan berkas administrasi sekolah',
+    realisasi: '1 Bundel Naskah Terverifikasi',
+    selesai: false
+  },
+  plo_simanja_anjab: {
+    target: 'Trajectory',
+    aksi: 'Pengelolaan Data Analisis Jabatan (Anjab) & Analisis Beban Kerja (ABK)',
+    kegiatan: 'Menginput, memperbarui data uraian jabatan, perhitungan beban kerja GTK, dan peta jabatan pada aplikasi SIMANJA',
+    realisasi: '1 Dokumen Anjab/ABK SIMANJA',
+    selesai: true
+  },
+  plo_simanja_sync: {
+    target: 'Trajectory',
+    aksi: 'Pemutakhiran & Validasi Kebutuhan Formasi Pegawai pada SIMANJA',
+    kegiatan: 'Melakukan verifikasi kesesuaian data pegawai eksisting dengan peta jabatan dan sinkronisasi laporan SIMANJA ke Dinas',
+    realisasi: '1 Laporan Sinkronisasi SIMANJA',
+    selesai: true
+  },
+  plo_aset_kib: {
+    target: 'Trajectory',
+    aksi: 'Penatausahaan & Pemutakhiran Kartu Inventaris Barang (KIB/KIR)',
+    kegiatan: 'Menginput data pengadaan barang baru, memperbarui KIB A–F dan Kartu Inventaris Ruangan (KIR) pada aplikasi aset',
+    realisasi: '1 Dokumen Pemutakhiran KIB/KIR',
+    selesai: true
+  },
+  plo_aset_rekon: {
+    target: 'Trajectory',
+    aksi: 'Rekonsiliasi & Pelaporan Barang Milik Daerah (BMD) Sekolah',
+    kegiatan: 'Melakukan pencocokan data belanja modal/BOS dengan buku inventaris serta menyusun laporan mutasi aset semesteran',
+    realisasi: '1 Berita Acara Rekonsiliasi Aset',
+    selesai: true
+  },
+  plo_aset_label: {
+    target: 'Non-Trajectory',
+    aksi: 'Inventarisasi Fisik & Pengamanan Kodefikasi Aset Sekolah',
+    kegiatan: 'Melakukan pengecekan kondisi fisik barang, pemasangan label kode registrasi aset, dan pendataan barang rusak berat',
+    realisasi: '1 Laporan Cek Fisik Aset',
+    selesai: false
+  },
+  plo_dev: {
+    target: 'Trajectory',
+    aksi: 'Pengembangan Sistem Informasi & Otomasi Manajemen Sekolah',
+    kegiatan: 'Merancang, mengembangkan, dan menguji modul baru pada aplikasi manajemen layanan sekolah',
+    realisasi: '1 Modul Aplikasi',
+    selesai: true
+  },
+  plo_it_maint: {
+    target: 'Non-Trajectory',
+    aksi: 'Pemeliharaan Infrastruktur IT & Jaringan Sekolah',
+    kegiatan: 'Melakukan monitoring server, perbaikan jaringan internet, serta troubleshooting perangkat komputer',
+    realisasi: '1 Laporan Pemeliharaan',
+    selesai: false
+  },
+  plo_asesmen: {
+    target: 'Trajectory',
+    aksi: 'Dukungan Teknis Pelaksanaan Asesmen & Ujian Berbasis Komputer',
+    kegiatan: 'Melakukan instalasi, sinkronisasi server lokal, dan pengecekan komputer klien ruang ujian',
+    realisasi: '1 Paket Kesiapan Ruang',
+    selesai: true
+  },
+  plo_perpus_layanan: {
+    target: 'Non-Trajectory',
+    aksi: 'Pelayanan Operasional & Sirkulasi Perpustakaan',
+    kegiatan: 'Melayani peminjaman, pengembalian koleksi buku, dan pendataan pengunjung perpustakaan',
+    realisasi: '1 Layanan Harian',
+    selesai: false
+  },
+  plo_perpus_stok: {
+    target: 'Trajectory',
+    aksi: 'Pengelolaan & Inventarisasi Koleksi Bahan Pustaka',
+    kegiatan: 'Melakukan katalogisasi buku baru, pelabelan, dan stok opname koleksi perpustakaan',
+    realisasi: '1 Dokumen Inventaris',
+    selesai: true
+  },
+  plo_literasi: {
+    target: 'Trajectory',
+    aksi: 'Pelaksanaan Program Budaya Literasi & Numerasi Sekolah',
+    kegiatan: 'Menyiapkan bahan bacaan dan mendampingi kegiatan literasi peserta didik di perpustakaan',
+    realisasi: '1 Kegiatan Literasi',
+    selesai: true
+  },
+  plo_laboran: {
+    target: 'Non-Trajectory',
+    aksi: 'Pengelolaan & Pemeliharaan Ruang Laboratorium',
+    kegiatan: 'Menyiapkan alat/bahan praktikum, membersihkan peralatan, dan mencatat log pemakaian lab',
+    realisasi: '1 Layanan Lab',
+    selesai: false
+  },
+
+  // 2. PENGADMINISTRASIAN PERKANTORAN
+  pp_surat: {
+    target: 'Non-Trajectory',
+    aksi: 'Pengadministrasian Persuratan & Kearsipan Sekolah',
+    kegiatan: 'Mencatat surat masuk/keluar pada buku agenda, penomoran surat, dan distribusi lembar disposisi',
+    realisasi: '1 Bundel Agenda Surat',
+    selesai: false
+  },
+  pp_layanan_siswa: {
+    target: 'Non-Trajectory',
+    aksi: 'Pelayanan Administrasi Kesiswaan & Alumni',
+    kegiatan: 'Memproses pembuatan surat keterangan aktif siswa, administrasi mutasi, dan legalisir ijazah/rapor',
+    realisasi: '1 Layanan Administrasi',
+    selesai: true
+  },
+  pp_dapodik: {
+    target: 'Trajectory',
+    aksi: 'Pengelolaan & Pemutakhiran Data Pokok Pendidikan (Dapodik)',
+    kegiatan: 'Melakukan verifikasi data peserta didik, GTK, rombongan belajar, dan sinkronisasi aplikasi Dapodik',
+    realisasi: '1 Laporan Sinkronisasi',
+    selesai: true
+  },
+  pp_kepegawaian: {
+    target: 'Non-Trajectory',
+    aksi: 'Pengadministrasian Data Kepegawaian & Kehadiran GTK',
+    kegiatan: 'Merekapitulasi daftar hadir harian GTK serta mengarsipkan dokumen administrasi kepegawaian',
+    realisasi: '1 Rekap Kehadiran',
+    selesai: false
+  },
+  pp_sarpras: {
+    target: 'Trajectory',
+    aksi: 'Pengadministrasian Sarana Prasarana & Inventaris Aset',
+    kegiatan: 'Melakukan pendataan barang inventaris ruangan (KIR/KIB) serta pencatatan kondisi aset sekolah',
+    realisasi: '1 Dokumen Inventaris',
+    selesai: true
+  },
+  pp_keuangan: {
+    target: 'Trajectory',
+    aksi: 'Pengadministrasian Dokumen Pertanggungjawaban Keuangan',
+    kegiatan: 'Menyusun, memverifikasi kelengkapan berkas bukti transaksi, dan mengarsipkan dokumen SPJ',
+    realisasi: '1 Berkas SPJ',
+    selesai: true
+  },
+  pp_revitalisasi: {
+    target: 'Non-Trajectory',
+    aksi: 'Dukungan Administrasi Program Revitalisasi & Kegiatan Sekolah',
+    kegiatan: 'Melaksanakan koordinasi tim dan menyusun kelengkapan administrasi pendukung program sekolah',
+    realisasi: '1 Kegiatan Koordinasi',
+    selesai: false
+  },
+
+  // 3. PENJAGA SEKOLAH
+  ps_buka_tutup: {
+    target: 'Non-Trajectory',
+    aksi: 'Kesiapan Ruang Belajar & Pengendalian Utilitas Sekolah',
+    kegiatan: 'Membuka/mengunci seluruh pintu ruang kelas & kantor serta memeriksa keamanan instalasi listrik dan air',
+    realisasi: '1 Kegiatan Rutin',
+    selesai: false
+  },
+  ps_patroli: {
+    target: 'Non-Trajectory',
+    aksi: 'Pemeliharaan Keamanan & Ketertiban Lingkungan Sekolah',
+    kegiatan: 'Melaksanakan penjagaan di gerbang sekolah dan patroli keliling area gedung serta pagar sekolah',
+    realisasi: '1 Laporan Keamanan',
+    selesai: false
+  },
+  ps_tamu: {
+    target: 'Non-Trajectory',
+    aksi: 'Pelayanan Penerimaan Tamu & Pengawasan Akses Sekolah',
+    kegiatan: 'Menerima, memeriksa identitas, mencatat tamu di buku kunjungan, dan mengarahkan ke unit tujuan',
+    realisasi: '1 Log Buku Tamu',
+    selesai: false
+  },
+  ps_kebersihan: {
+    target: 'Non-Trajectory',
+    aksi: 'Pemeliharaan Kebersihan & Keasrian Lingkungan Sekolah',
+    kegiatan: 'Membersihkan halaman, selasar, taman sekolah, serta memastikan saluran drainase bebas sampah',
+    realisasi: '1 Area Lingkungan Bersih',
+    selesai: false
+  },
+  ps_perbaikan_ringan: {
+    target: 'Trajectory',
+    aksi: 'Pemeliharaan & Perbaikan Ringan Fasilitas Sekolah',
+    kegiatan: 'Melakukan perbaikan ringan kunci pintu, engsel jendela, meja/kursi kelas, atau sarana air/listrik',
+    realisasi: '1 Unit Fasilitas Diperbaiki',
+    selesai: true
+  },
+  ps_piket_malam: {
+    target: 'Non-Trajectory',
+    aksi: 'Pengamanan Aset & Gedung Sekolah di Luar Jam Kerja',
+    kegiatan: 'Melaksanakan piket jaga malam, menyalakan/mematikan lampu penerangan, dan patroli keamanan aset',
+    realisasi: '1 Shift Jaga Malam',
+    selesai: false
+  }
+};
+
+function initFormTendikDefault() {
+  const tglEl = document.getElementById('tu-tanggal');
+  const mulaiEl = document.getElementById('tu-jam-mulai');
+  if (tglEl) tglEl.value = new Date().toISOString().substring(0, 10);
+  if (mulaiEl) {
+    const now = new Date();
+    mulaiEl.value = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  }
+}
+
+function terapkanTemplateTendik() {
+  const key = document.getElementById('tu-template').value;
+  const item = DATABASE_TEMPLATE_TENDIK[key];
+  if (!item) return;
+
+  document.getElementById('tu-jenis-target').value = item.target;
+  document.getElementById('tu-rencana-aksi').value = item.aksi;
+  document.getElementById('tu-kegiatan').value = item.kegiatan;
+  document.getElementById('tu-realisasi').value = item.realisasi;
+  document.getElementById('tu-is-selesai').checked = item.selesai;
+}
+
+function hitungDurasiTendik() {
+  const mulai = document.getElementById('tu-jam-mulai').value;
+  const selesai = document.getElementById('tu-jam-selesai').value;
+  const infoEl = document.getElementById('tu-durasi-info');
+  if (!mulai || !selesai) return null;
+
+  const start = new Date(`2000-01-01T${mulai}:00`);
+  const end = new Date(`2000-01-01T${selesai}:00`);
+  const diffMin = Math.round((end - start) / 60000);
+
+  if (diffMin <= 0) {
+    if (infoEl) infoEl.innerText = 'Durasi Kerja: Jam selesai harus lebih besar dari jam mulai';
+    return null;
+  }
+
+  const jam = Math.floor(diffMin / 60);
+  const menit = diffMin % 60;
+  const label = `${jam} Jam ${menit} Menit`;
+  if (infoEl) infoEl.innerText = `Durasi Kerja: ${label} (${diffMin} Menit)`;
+  return { label, totalMenit: diffMin };
+}
+
+function bacaFileBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = ev => resolve({
+      base64: ev.target.result.split(',')[1],
+      mimeType: file.type,
+      fileName: file.name
+    });
+    reader.onerror = err => reject(err);
+    reader.readAsDataURL(file);
+  });
+}
+
+async function handleSimpanTendik() {
+  const btn = document.getElementById('btn-simpan-tu');
+  const durasiObj = hitungDurasiTendik();
+  if (!durasiObj) {
+    return showToast('Periksa kembali Jam Mulai dan Jam Selesai Anda.', 'warning');
+  }
+
+  try {
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Mengunggah & Menyimpan...';
+
+    const fotoInput = document.getElementById('tu-foto');
+    let fotoData = { base64: '', mimeType: '', fileName: '' };
+    if (fotoInput && fotoInput.files.length > 0) {
+      fotoData = await bacaFileBase64(fotoInput.files[0]);
+    }
+
+    const jamMulai = document.getElementById('tu-jam-mulai').value;
+    const jamSelesai = document.getElementById('tu-jam-selesai').value;
+
+    const payload = {
+      tanggal: document.getElementById('tu-tanggal').value,
+      jamMulai: jamMulai,
+      jamSelesai: jamSelesai,
+      waktuLabel: `${jamMulai} - ${jamSelesai} (${durasiObj.label})`,
+      durasiMenit: durasiObj.totalMenit,
+      jenisTarget: document.getElementById('tu-jenis-target').value,
+      statusSelesai: document.getElementById('tu-is-selesai').checked ? 'Selesai' : 'Proses',
+      rencanaAksi: assertCleanInput(document.getElementById('tu-rencana-aksi').value, 'Rencana Aksi'),
+      kegiatan: assertCleanInput(document.getElementById('tu-kegiatan').value, 'Kegiatan Harian'),
+      realisasi: assertCleanInput(document.getElementById('tu-realisasi').value, 'Realisasi'),
+      linkDokumen: document.getElementById('tu-link-dokumen').value.trim(),
+      fotoBase64: fotoData.base64,
+      fotoMimeType: fotoData.mimeType,
+      fotoFileName: fotoData.fileName
+    };
+
+    const res = await callGAS('simpanKerjaTendik', payload);
+    btn.disabled = false;
+    btn.innerHTML = '<i class="fa-solid fa-floppy-disk mr-1"></i> Simpan Bukti Dukung & Update Kinerja';
+
+    if (res.status === 'success') {
+      showToast(res.message || 'Log E-Kinerja Tendik tersimpan!', 'success');
+      document.getElementById('tu-kegiatan').value = '';
+      document.getElementById('tu-realisasi').value = '';
+      document.getElementById('tu-link-dokumen').value = '';
+      if (fotoInput) fotoInput.value = '';
+      await muatRiwayat();
+    } else {
+      showToast(res.message || 'Gagal menyimpan data kinerja.', 'error');
+    }
+  } catch (e) {
+    btn.disabled = false;
+    btn.innerHTML = '<i class="fa-solid fa-floppy-disk mr-1"></i> Simpan Bukti Dukung & Update Kinerja';
+    showToast(e.message, 'error');
+  }
+}
+
 function renderTendikList() {
   const recentBox = document.getElementById('dash-recent-list');
   const tuBox = document.getElementById('list-riwayat-tu');
+  if (!tuBox) return;
 
   if (!riwayatList.length) {
-    const empty = '<p class="text-gray-400 text-xs">Belum ada aktivitas kinerja tercatat.</p>';
-    recentBox.innerHTML = empty;
+    const empty = '<p class="text-gray-400 text-xs">Belum ada aktivitas e-Kinerja Tendik yang tercatat.</p>';
+    if (recentBox && currentUser.tipeAkun === 'TENDIK') recentBox.innerHTML = empty;
     tuBox.innerHTML = empty;
     return;
   }
 
-  const html = riwayatList.map(item => `
-    <div class="p-3 rounded-lg bg-gray-50 border border-gray-200 flex justify-between items-start">
-      <div>
-        <span class="text-[11px] font-bold text-blue-600">${escapeHtml(item.Kategori)} • ${escapeHtml(item.Tanggal)}</span>
-        <p class="font-semibold text-gray-800">${escapeHtml(item.Judul_Pekerjaan)}</p>
-        <p class="text-xs text-gray-500 mt-0.5">${escapeHtml(item.Output_AI || '-')}</p>
+  const html = riwayatList.map(item => {
+    const isSelesai = String(item.Status).toLowerCase() === 'selesai';
+    const badgeCls = isSelesai ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700';
+    const linkBukti = item.Bukti_URL || item.Link_Bukti || '';
+    const linkBtn = linkBukti
+      ? `<a href="${escapeHtml(linkBukti)}" target="_blank" class="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-600 hover:underline mt-1.5"><i class="fa-solid fa-up-right-from-square"></i> Buka Bukti Dukung</a>`
+      : '';
+
+    return `
+      <div class="p-3.5 rounded-xl bg-gray-50 border border-gray-200 flex justify-between items-start gap-3">
+        <div class="min-w-0">
+          <div class="flex flex-wrap items-center gap-1.5 text-[11px] font-bold text-blue-600 mb-1">
+            <span>${escapeHtml(item.Tanggal)}</span>
+            <span>•</span>
+            <span>${escapeHtml(item.Waktu || `${item.Durasi_Menit || 0} Menit`)}</span>
+            <span class="px-2 py-0.2 rounded bg-indigo-100 text-indigo-700">${escapeHtml(item.Jenis_Target || item.Kategori || 'Kinerja')}</span>
+          </div>
+          <p class="text-[11px] font-semibold text-gray-500">${escapeHtml(item.Rencana_Aksi || '')}</p>
+          <p class="font-bold text-gray-800 text-xs mt-0.5">${escapeHtml(item.Kegiatan || item.Judul_Pekerjaan)}</p>
+          <p class="text-xs text-gray-600 mt-0.5">Realisasi: <b>${escapeHtml(item.Realisasi || item.Output_AI || '-')}</b></p>
+          ${linkBtn}
+        </div>
+        <span class="px-2.5 py-1 rounded-full text-[11px] font-bold shrink-0 ${badgeCls}">${escapeHtml(item.Status || 'Proses')}</span>
       </div>
-      <span class="px-2.5 py-1 rounded bg-emerald-100 text-emerald-700 text-xs font-semibold">${escapeHtml(item.Status)}</span>
-    </div>
+    `;
+  }).join('');
+
+  if (recentBox && currentUser.tipeAkun === 'TENDIK') recentBox.innerHTML = html;
+  tuBox.innerHTML = html;
+}
+
+function cetakLaporanTendik() {
+  if (!riwayatList.length) return showToast('Belum ada data kinerja Tendik untuk dicetak.', 'warning');
+
+  document.getElementById('print-judul-dok').innerText = 'LAPORAN CAPAIAN KINERJA HARIAN TENAGA KEPENDIDIKAN';
+  document.getElementById('print-mapel').innerText = currentUser.jabatan || 'Tenaga Kependidikan';
+  document.getElementById('print-kelas').innerText = 'SMAN 1 Bumi Agung';
+  document.getElementById('print-topik').innerText = `Rekapitulasi ${riwayatList.length} Kegiatan E-Kinerja`;
+  document.getElementById('print-guru').innerText = currentUser.nama;
+  document.getElementById('print-ttd-guru').innerText = currentUser.nama;
+  document.getElementById('print-nip-guru').innerText = currentUser.nip || '-';
+  document.getElementById('print-tanggal').innerText = new Date().toLocaleDateString('id-ID', {
+    day: 'numeric', month: 'long', year: 'numeric'
+  });
+
+  const rowsHtml = riwayatList.map((item, i) => `
+    <tr>
+      <td style="text-align:center;">${i + 1}</td>
+      <td>${escapeHtml(item.Tanggal)}<br><small>${escapeHtml(item.Waktu || '')}</small></td>
+      <td>${escapeHtml(item.Jenis_Target || '-')}</td>
+      <td><b>${escapeHtml(item.Rencana_Aksi || '-')}</b><br>${escapeHtml(item.Kegiatan || item.Judul_Pekerjaan || '-')}</td>
+      <td>${escapeHtml(item.Realisasi || item.Output_AI || '-')}</td>
+      <td style="text-align:center;">${escapeHtml(item.Status || '-')}</td>
+    </tr>
   `).join('');
 
-  recentBox.innerHTML = html;
-  tuBox.innerHTML = html;
+  document.getElementById('print-konten-body').innerHTML = `
+    <table>
+      <thead>
+        <tr>
+          <th style="width:30px; text-align:center;">No</th>
+          <th style="width:110px;">Tanggal & Jam</th>
+          <th style="width:95px;">Target</th>
+          <th>Rencana Aksi & Uraian Kegiatan Harian</th>
+          <th style="width:110px;">Realisasi</th>
+          <th style="width:70px; text-align:center;">Status</th>
+        </tr>
+      </thead>
+      <tbody>${rowsHtml}</tbody>
+    </table>
+  `;
+
+  switchTab('print');
 }
 
 async function handleGeneratePerangkat() {
