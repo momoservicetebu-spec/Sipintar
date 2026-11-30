@@ -958,23 +958,48 @@
                     <input type="text" id="tu-realisasi" required placeholder="Contoh: 1 Modul / 1 Dokumen Laporan / 5 Surat" class="w-full p-2.5 border border-gray-300 rounded-xl text-xs" />
                   </div>
 
-                  <div class="bg-slate-50 p-3.5 border border-dashed border-indigo-300 rounded-xl space-y-2.5">
-                    <p class="text-xs font-bold text-indigo-800"><i class="fa-solid fa-paperclip mr-1"></i> Bukti Dukung (Opsional)</p>
-                    <div>
-                      <label class="block text-[11px] font-semibold text-gray-600 mb-1">1. Upload Foto / Screenshot Kegiatan:</label>
-                      <input type="file" id="tu-foto" accept="image/*" class="w-full text-xs text-gray-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-100 file:text-indigo-700 hover:file:bg-indigo-200" />
+                 <div class="bg-slate-50 p-3.5 border border-dashed border-indigo-300 rounded-xl space-y-3">
+                    <div class="flex items-center justify-between">
+                      <p class="text-xs font-bold text-indigo-800"><i class="fa-solid fa-camera mr-1"></i> Bukti Dukung (Kamera / Scan / File)</p>
+                      <span id="tu-mode-badge" class="hidden text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-700">Siap Diunggah</span>
                     </div>
+
+                    <!-- 3 Tombol Aksi Kamera & File -->
+                    <div class="grid grid-cols-3 gap-2">
+                      <button type="button" onclick="bukaKameraTendik('dokumentasi')" class="flex flex-col items-center justify-center p-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-[11px] font-bold shadow-xs transition">
+                        <i class="fa-solid fa-camera text-base mb-1"></i>
+                        <span>Kamera Foto</span>
+                      </button>
+
+                      <button type="button" onclick="bukaKameraTendik('scanner')" class="flex flex-col items-center justify-center p-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-[11px] font-bold shadow-xs transition">
+                        <i class="fa-solid fa-file-invoice text-base mb-1"></i>
+                        <span>Scan Dokumen</span>
+                      </button>
+
+                      <label for="tu-foto" class="cursor-pointer flex flex-col items-center justify-center p-2.5 bg-white hover:bg-gray-100 text-gray-700 border border-gray-300 rounded-xl text-[11px] font-bold transition m-0">
+                        <i class="fa-solid fa-folder-open text-base mb-1 text-amber-600"></i>
+                        <span>Ambil File</span>
+                      </label>
+                    </div>
+
+                    <input type="file" id="tu-foto" accept="image/*" onchange="prosesFileManualTendik(this)" class="hidden" />
+
+                    <!-- Pratinjau Hasil Foto / Scan Dokumen -->
+                    <div id="tu-preview-box" class="hidden relative bg-white p-2 rounded-xl border border-gray-200">
+                      <img id="tu-preview-img" src="" alt="Pratinjau Bukti" class="w-full max-h-52 object-contain rounded-lg bg-black/5" />
+                      <div class="flex justify-between items-center mt-2 px-1">
+                        <span id="tu-preview-label" class="text-[11px] font-semibold text-gray-600">Hasil Tangkapan</span>
+                        <button type="button" onclick="hapusBuktiTendik()" class="text-[11px] font-bold text-red-600 hover:underline">
+                          <i class="fa-solid fa-trash mr-0.5"></i> Hapus Foto
+                        </button>
+                      </div>
+                    </div>
+
                     <div>
-                      <label class="block text-[11px] font-semibold text-gray-600 mb-1">2. Link Dokumen (Drive / Word / Excel):</label>
+                      <label class="block text-[11px] font-semibold text-gray-600 mb-1">Atau Paste Link Dokumen (Drive / Word / Excel):</label>
                       <input type="url" id="tu-link-dokumen" placeholder="https://drive.google.com/..." class="w-full p-2 border border-gray-300 rounded-lg text-xs bg-white" />
                     </div>
                   </div>
-
-                  <button type="submit" id="btn-simpan-tu" class="w-full bg-[#2b328c] text-white font-bold py-3 rounded-xl hover:bg-indigo-800 transition shadow">
-                    <i class="fa-solid fa-floppy-disk mr-1"></i> Simpan Bukti Dukung & Update Kinerja
-                  </button>
-                </form>
-              </div>
 
               <!-- KOLOM KANAN: RIWAYAT LOGBOOK & CETAK LAPORAN -->
               <div class="lg:col-span-7 bento-card p-6 flex flex-col">
@@ -1078,6 +1103,46 @@
         <span>Menu</span>
       </button>
     </nav>
+  </div>
+
+  <!-- MODAL KAMERA DOKUMENTASI & PEMINDAI DOKUMEN TENDIK -->
+  <div id="camera-scanner-modal" class="hidden fixed inset-0 z-[9990] bg-slate-900/85 flex items-center justify-center p-3">
+    <div class="bg-white rounded-2xl max-w-lg w-full overflow-hidden shadow-2xl flex flex-col">
+      <div class="px-4 py-3 bg-[#2b328c] text-white flex justify-between items-center">
+        <div class="flex items-center gap-2">
+          <i id="cam-modal-icon" class="fa-solid fa-camera"></i>
+          <h3 id="cam-modal-title" class="font-bold text-sm">Kamera Dokumentasi Kegiatan</h3>
+        </div>
+        <button type="button" onclick="tutupKameraTendik()" class="w-8 h-8 rounded-lg bg-white/15 hover:bg-white/25 flex items-center justify-center text-sm">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <!-- Layar Live Kamera -->
+      <div class="relative bg-black flex items-center justify-center overflow-hidden min-h-[300px]">
+        <video id="tu-video-stream" autoplay playsinline class="w-full max-h-[380px] object-cover"></video>
+        <!-- Bingkai Panduan Pemindai Dokumen -->
+        <div id="scanner-guide-frame" class="hidden absolute inset-5 border-2 border-dashed border-emerald-400 rounded-xl pointer-events-none flex items-end justify-center pb-2">
+          <span class="bg-black/70 text-emerald-300 text-[11px] px-2.5 py-0.5 rounded-full font-semibold">Posisikan kertas surat / dokumen di dalam kotak</span>
+        </div>
+      </div>
+
+      <!-- Kontrol Bawah Kamera -->
+      <div class="p-4 bg-gray-50 flex flex-wrap items-center justify-between gap-2">
+        <button type="button" onclick="gantiArahKamera()" class="px-3 py-2 bg-gray-200 hover:bg-gray-300 text-gray-800 rounded-xl text-xs font-bold">
+          <i class="fa-solid fa-camera-rotate mr-1"></i> Putar Kamera
+        </button>
+
+        <button type="button" onclick="ambilGambarTendik()" class="flex-1 bg-[#2b328c] hover:bg-indigo-800 text-white py-2.5 px-4 rounded-xl text-xs font-bold shadow">
+          <i class="fa-solid fa-circle-dot mr-1"></i> <span id="btn-capture-label">Jepret Foto Dokumentasi</span>
+        </button>
+
+        <button type="button" onclick="tutupKameraTendik()" class="px-3 py-2 bg-red-100 hover:bg-red-200 text-red-700 rounded-xl text-xs font-bold">
+          Batal
+        </button>
+      </div>
+      <canvas id="tu-capture-canvas" class="hidden"></canvas>
+    </div>
   </div>
 
   <div id="toast-container" class="fixed top-5 right-5 z-[9999] flex flex-col gap-2"></div>

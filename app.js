@@ -1114,17 +1114,159 @@ function hitungDurasiTendik() {
   return { label, totalMenit: diffMin };
 }
 
-function bacaFileBase64(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = ev => resolve({
-      base64: ev.target.result.split(',')[1],
-      mimeType: file.type,
-      fileName: file.name
+// =========================================================================
+// MESIN KAMERA DOKUMENTASI, PEMINDAI DOKUMEN (SCANNER) & SIMPAN TENDIK
+// =========================================================================
+let tendikStream = null;
+let tendikCameraMode = 'dokumentasi'; // 'dokumentasi' | 'scanner'
+let tendikFacingMode = 'environment'; // utamakan kamera belakang di HP
+let buktiTendikBuffer = { base64: '', mimeType: '', label: '' };
+
+function getValSafe(id, fallback = '') {
+  const el = document.getElementById(id);
+  return el ? el.value : fallback;
+}
+
+async function bukaKameraTendik(mode = 'dokumentasi') {
+  tendikCameraMode = mode;
+  const modal = document.getElementById('camera-scanner-modal');
+  const titleEl = document.getElementById('cam-modal-title');
+  const iconEl = document.getElementById('cam-modal-icon');
+  const guideEl = document.getElementById('scanner-guide-frame');
+  const btnLabel = document.getElementById('btn-capture-label');
+  const videoEl = document.getElementById('tu-video-stream');
+
+  if (mode === 'scanner') {
+    titleEl.innerText = 'Pemindai Dokumen / Surat (Auto-Scan Tajam)';
+    iconEl.className = 'fa-solid fa-file-invoice';
+    btnLabel.innerText = 'Pindai & Pertajam Dokumen';
+    guideEl.classList.remove('hidden');
+    videoEl.style.filter = 'grayscale(100%) contrast(155%) brightness(108%)';
+  } else {
+    titleEl.innerText = 'Kamera Dokumentasi Kegiatan (+Timestamp)';
+    iconEl.className = 'fa-solid fa-camera';
+    btnLabel.innerText = 'Jepret Foto Dokumentasi';
+    guideEl.classList.add('hidden');
+    videoEl.style.filter = 'none';
+  }
+
+  modal.classList.remove('hidden');
+  await nyalakanStreamKamera();
+}
+
+async function nyalakanStreamKamera() {
+  hentikantStreamKamera();
+  const videoEl = document.getElementById('tu-video-stream');
+  try {
+    tendikStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: tendikFacingMode }, width: { ideal: 1280 }, height: { ideal: 960 } },
+      audio: false
     });
-    reader.onerror = err => reject(err);
-    reader.readAsDataURL(file);
-  });
+    videoEl.srcObject = tendikStream;
+  } catch (err) {
+    tutupKameraTendik();
+    showToast('Kamera tidak tersedia/ditolak browser. Membuka pemilih file...', 'warning');
+    document.getElementById('tu-foto')?.click();
+  }
+}
+
+function gantiArahKamera() {
+  tendikFacingMode = tendikFacingMode === 'environment' ? 'user' : 'environment';
+  nyalakanStreamKamera();
+}
+
+function hentikantStreamKamera() {
+  if (tendikStream) {
+    tendikStream.getTracks().forEach(t => t.stop());
+    tendikStream = null;
+  }
+}
+
+function tutupKameraTendik() {
+  hentikantStreamKamera();
+  document.getElementById('camera-scanner-modal')?.classList.add('hidden');
+}
+
+function ambilGambarTendik() {
+  const video = document.getElementById('tu-video-stream');
+  const canvas = document.getElementById('tu-capture-canvas');
+  if (!video || !video.videoWidth) return showToast('Kamera belum siap.', 'warning');
+
+  const maxW = 1200;
+  const scale = Math.min(1, maxW / video.videoWidth);
+  canvas.width = Math.round(video.videoWidth * scale);
+  canvas.height = Math.round(video.videoHeight * scale);
+
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+  if (tendikCameraMode === 'scanner') {
+    // Efek Pemindai Dokumen (Grayscale + High Contrast Adaptive)
+    const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const d = imgData.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const gray = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+      // Tingkatkan kontras kertas putih & teks hitam
+      let enhanced = (gray - 128) * 1.65 + 138;
+      enhanced = Math.max(0, Math.min(255, enhanced));
+      d[i] = d[i + 1] = d[i + 2] = enhanced;
+    }
+    ctx.putImageData(imgData, 0, 0);
+  } else {
+    // Watermark Dokumentasi Kegiatan (Nama Pegawai + Tanggal & Jam)
+    const waktuStr = new Date().toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
+    const teksWatermark = `${currentUser?.nama || 'Tendik'} • ${waktuStr} WIB • SMAN 1 Bumi Agung`;
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.65)';
+    ctx.fillRect(0, canvas.height - 34, canvas.width, 34);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 14px sans-serif';
+    ctx.fillText(teksWatermark, 12, canvas.height - 12);
+  }
+
+  const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+  const labelMode = tendikCameraMode === 'scanner' ? 'Hasil Scan Dokumen (JPG)' : 'Foto Kamera Dokumentasi';
+
+  setPratinjauBuktiTendik(dataUrl, 'image/jpeg', labelMode);
+  tutupKameraTendik();
+  showToast(`${labelMode} siap disimpan!`, 'success');
+}
+
+function prosesFileManualTendik(input) {
+  if (!input.files || !input.files.length) return;
+  const file = input.files[0];
+  const reader = new FileReader();
+  reader.onload = ev => {
+    setPratinjauBuktiTendik(ev.target.result, file.type || 'image/jpeg', `File: ${file.name}`);
+  };
+  reader.readAsDataURL(file);
+}
+
+function setPratinjauBuktiTendik(dataUrl, mimeType, label) {
+  buktiTendikBuffer = {
+    base64: dataUrl.split(',')[1],
+    mimeType: mimeType,
+    label: label
+  };
+  const box = document.getElementById('tu-preview-box');
+  const img = document.getElementById('tu-preview-img');
+  const lbl = document.getElementById('tu-preview-label');
+  const badge = document.getElementById('tu-mode-badge');
+
+  if (img) img.src = dataUrl;
+  if (lbl) lbl.innerText = label;
+  if (box) box.classList.remove('hidden');
+  if (badge) {
+    badge.innerText = label;
+    badge.classList.remove('hidden');
+  }
+}
+
+function hapusBuktiTendik() {
+  buktiTendikBuffer = { base64: '', mimeType: '', label: '' };
+  const input = document.getElementById('tu-foto');
+  if (input) input.value = '';
+  document.getElementById('tu-preview-box')?.classList.add('hidden');
+  document.getElementById('tu-mode-badge')?.classList.add('hidden');
 }
 
 async function handleSimpanTendik() {
@@ -1135,53 +1277,54 @@ async function handleSimpanTendik() {
   }
 
   try {
-    btn.disabled = true;
-    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Mengunggah & Menyimpan...';
-
-    const fotoInput = document.getElementById('tu-foto');
-    let fotoData = { base64: '', mimeType: '', fileName: '' };
-    if (fotoInput && fotoInput.files.length > 0) {
-      fotoData = await bacaFileBase64(fotoInput.files[0]);
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Menyimpan & Mengunggah Bukti...';
     }
 
-    const jamMulai = document.getElementById('tu-jam-mulai').value;
-    const jamSelesai = document.getElementById('tu-jam-selesai').value;
+    const jamMulai = getValSafe('tu-jam-mulai');
+    const jamSelesai = getValSafe('tu-jam-selesai');
+    const cekSelesai = document.getElementById('tu-is-selesai')?.checked;
 
     const payload = {
-      tanggal: document.getElementById('tu-tanggal').value,
+      tanggal: getValSafe('tu-tanggal', new Date().toISOString().substring(0, 10)),
       jamMulai: jamMulai,
       jamSelesai: jamSelesai,
       waktuLabel: `${jamMulai} - ${jamSelesai} (${durasiObj.label})`,
       durasiMenit: durasiObj.totalMenit,
-      jenisTarget: document.getElementById('tu-jenis-target').value,
-      statusSelesai: document.getElementById('tu-is-selesai').checked ? 'Selesai' : 'Proses',
-      rencanaAksi: assertCleanInput(document.getElementById('tu-rencana-aksi').value, 'Rencana Aksi'),
-      kegiatan: assertCleanInput(document.getElementById('tu-kegiatan').value, 'Kegiatan Harian'),
-      realisasi: assertCleanInput(document.getElementById('tu-realisasi').value, 'Realisasi'),
-      linkDokumen: document.getElementById('tu-link-dokumen').value.trim(),
-      fotoBase64: fotoData.base64,
-      fotoMimeType: fotoData.mimeType,
-      fotoFileName: fotoData.fileName
+      jenisTarget: getValSafe('tu-jenis-target', 'Non-Trajectory'),
+      statusSelesai: cekSelesai ? 'Selesai' : 'Proses',
+      rencanaAksi: assertCleanInput(getValSafe('tu-rencana-aksi'), 'Rencana Aksi'),
+      kegiatan: assertCleanInput(getValSafe('tu-kegiatan'), 'Kegiatan Harian'),
+      realisasi: assertCleanInput(getValSafe('tu-realisasi'), 'Realisasi'),
+      linkDokumen: getValSafe('tu-link-dokumen').trim(),
+      fotoBase64: buktiTendikBuffer.base64,
+      fotoMimeType: buktiTendikBuffer.mimeType
     };
 
     const res = await callGAS('simpanKerjaTendik', payload);
-    btn.disabled = false;
-    btn.innerHTML = '<i class="fa-solid fa-floppy-disk mr-1"></i> Simpan Bukti Dukung & Update Kinerja';
+
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = '<i class="fa-solid fa-floppy-disk mr-1"></i> Simpan Bukti Dukung & Update Kinerja';
+    }
 
     if (res.status === 'success') {
-      showToast(res.message || 'Log E-Kinerja Tendik tersimpan!', 'success');
-      document.getElementById('tu-kegiatan').value = '';
-      document.getElementById('tu-realisasi').value = '';
-      document.getElementById('tu-link-dokumen').value = '';
-      if (fotoInput) fotoInput.value = '';
+      showToast(res.message || 'Log E-Kinerja Tendik berhasil disimpan!', 'success');
+      if (document.getElementById('tu-kegiatan')) document.getElementById('tu-kegiatan').value = '';
+      if (document.getElementById('tu-realisasi')) document.getElementById('tu-realisasi').value = '';
+      if (document.getElementById('tu-link-dokumen')) document.getElementById('tu-link-dokumen').value = '';
+      hapusBuktiTendik();
       await muatRiwayat();
     } else {
       showToast(res.message || 'Gagal menyimpan data kinerja.', 'error');
     }
   } catch (e) {
-    btn.disabled = false;
-    btn.innerHTML = '<i class="fa-solid fa-floppy-disk mr-1"></i> Simpan Bukti Dukung & Update Kinerja';
-    showToast(e.message, 'error');
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = '<i class="fa-solid fa-floppy-disk mr-1"></i> Simpan Bukti Dukung & Update Kinerja';
+    }
+    showToast(e.message || 'Terjadi kesalahan saat menyimpan.', 'error');
   }
 }
 
