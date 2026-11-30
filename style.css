@@ -1,32 +1,185 @@
+/* =========================================================================
+   SIPINTAR — ADAPTIVE BENTO UI (SMARTPHONE, TABLET, DESKTOP, SMART BOARD)
+   ========================================================================= */
+:root {
+  --bg-canvas: #f4f6fb;
+  --sidebar-bg: #2b328c;
+  --sidebar-hover: rgba(255, 255, 255, 0.14);
+  --card-radius: 22px;
+  --touch-min: 44px;
+}
+
 body, html {
   margin: 0;
   padding: 0;
   height: 100%;
   font-family: 'Inter', sans-serif;
-  background-color: #f3f4f6;
+  background-color: var(--bg-canvas);
+  color: #1e293b;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Mode Smart Board (Otomatis pada layar >= 1920px atau saat tombol diaktifkan) */
+@media (min-width: 1920px) {
+  html { font-size: 18.5px; }
+  :root { --touch-min: 54px; }
+}
+
+html.smartboard-mode {
+  font-size: 19px !important;
+  --touch-min: 56px;
 }
 
 .bg-login {
-  background: linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%);
+  background: linear-gradient(135deg, #1e2678 0%, #3b49df 55%, #2563eb 100%);
+}
+
+/* =========================================================================
+   SIDEBAR INDIGO & COLLAPSIBLE MODE (TABLET & DESKTOP)
+   ========================================================================= */
+.app-sidebar {
+  background: linear-gradient(180deg, #2d3494 0%, #23287a 100%);
+  width: 265px;
+  transition: width 0.25s cubic-bezier(0.4, 0, 0.2, 1), transform 0.3s ease;
+}
+
+.app-sidebar.collapsed {
+  width: 82px;
+}
+
+.app-sidebar.collapsed .sidebar-label,
+.app-sidebar.collapsed .sidebar-section-title,
+.app-sidebar.collapsed .brand-subtitle,
+.app-sidebar.collapsed .user-meta-text {
+  display: none;
+}
+
+.app-sidebar.collapsed .sidebar-menu-item {
+  justify-content: center;
+  padding: 13px 0;
+  margin: 6px 12px;
+}
+
+.app-sidebar.collapsed .sidebar-menu-item i {
+  width: auto;
+  font-size: 1.15rem;
 }
 
 .sidebar-menu-item {
-  padding: 11px 15px;
-  margin: 5px 10px;
-  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 16px;
+  margin: 4px 12px;
+  border-radius: 14px;
   cursor: pointer;
-  transition: all 0.2s;
-  color: #cbd5e1;
-  font-size: 14px;
+  transition: all 0.2s ease;
+  color: #dbeafe;
+  font-size: 0.875rem;
+  font-weight: 500;
+  min-height: var(--touch-min);
 }
 
-.sidebar-menu-item:hover,
-.sidebar-menu-item.active {
-  background-color: #3b82f6;
+.sidebar-menu-item:hover {
+  background-color: var(--sidebar-hover);
   color: #ffffff;
 }
 
-/* Styling hasil render dokumen AI */
+.sidebar-menu-item.active {
+  background-color: #ffffff;
+  color: #2b328c;
+  font-weight: 700;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.15);
+}
+
+/* =========================================================================
+   BENTO CARDS & PINTASAN CEPAT (REFERENSI DASHBOARD)
+   ========================================================================= */
+.bento-card {
+  background: #ffffff;
+  border-radius: var(--card-radius);
+  border: 1px solid #e8edf5;
+  box-shadow: 0 4px 20px rgba(15, 23, 42, 0.03);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.bento-card:hover {
+  box-shadow: 0 8px 26px rgba(37, 99, 235, 0.06);
+}
+
+.quick-tile {
+  border-radius: 16px;
+  padding: 16px;
+  transition: all 0.2s ease;
+  cursor: pointer;
+  min-height: 84px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.quick-tile:hover {
+  transform: translateY(-2px);
+}
+
+/* Running Ticker Pill di Header */
+.ticker-wrapper {
+  overflow: hidden;
+  white-space: nowrap;
+  max-width: 420px;
+}
+
+.ticker-text {
+  display: inline-block;
+  animation: tickerScroll 18s linear infinite;
+}
+
+@keyframes tickerScroll {
+  0% { transform: translateX(30%); }
+  100% { transform: translateX(-100%); }
+}
+
+/* =========================================================================
+   RESPONSIVE SMARTPHONE & TABLET TOUCH OPTIMIZATION
+   ========================================================================= */
+@media (max-width: 767px) {
+  .app-sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    z-index: 50;
+    transform: translateX(-100%);
+    width: 275px;
+  }
+
+  .app-sidebar.mobile-open {
+    transform: translateX(0);
+  }
+
+  /* Mencegah auto-zoom browser HP saat mengetik */
+  input, select, textarea {
+    font-size: 16px !important;
+  }
+
+  /* Ruang ekstra di bawah agar tidak tertutup Bottom Nav HP */
+  main {
+    padding-bottom: 84px !important;
+  }
+}
+
+button, select, input[type="date"] {
+  min-height: var(--touch-min);
+}
+
+/* Scrollbar halus untuk tabel lebar di HP & Tablet */
+.overflow-x-auto {
+  -webkit-overflow-scrolling: touch;
+}
+
+/* =========================================================================
+   STYLING HASIL RENDER DOKUMEN AI & CETAK RESMI
+   ========================================================================= */
 .rpp-html-content h1,
 .rpp-html-content h2,
 .rpp-html-content h3 {
@@ -47,7 +200,7 @@ body, html {
   font-size: 1.05rem;
   background: #f3f4f6;
   padding: 4px 8px;
-  border-left: 4px solid #1e3a8a;
+  border-left: 4px solid #2b328c;
 }
 
 .rpp-html-content h3 {
@@ -91,7 +244,6 @@ body, html {
   font-weight: 700;
 }
 
-/* Pemisah halaman saat cetak bundel Paket Supervisi */
 .supervisi-section {
   margin-bottom: 24px;
 }
