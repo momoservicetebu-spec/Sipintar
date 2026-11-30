@@ -1014,3 +1014,74 @@ function cetakTabBaru() {
   win.document.close();
   setTimeout(() => { win.focus(); win.print(); }, 900);
 }
+// =========================================================================
+// KONTROL UI INTERAKTIF (LIPAT SIDEBAR <<, SMARTPHONE DRAWER, SMART BOARD)
+// =========================================================================
+function toggleSidebarCollapse() {
+  const sidebar = document.getElementById('app-sidebar');
+  const icon = document.getElementById('sidebar-collapse-icon');
+  if (!sidebar) return;
+
+  sidebar.classList.toggle('collapsed');
+  const isCollapsed = sidebar.classList.contains('collapsed');
+
+  if (icon) {
+    icon.className = isCollapsed ? 'fa-solid fa-angles-right' : 'fa-solid fa-angles-left';
+  }
+}
+
+function toggleMobileSidebar(open) {
+  const sidebar = document.getElementById('app-sidebar');
+  const backdrop = document.getElementById('mobile-sidebar-backdrop');
+  if (!sidebar || !backdrop) return;
+
+  if (open) {
+    sidebar.classList.add('mobile-open');
+    backdrop.classList.remove('hidden');
+  } else {
+    sidebar.classList.remove('mobile-open');
+    backdrop.classList.add('hidden');
+  }
+}
+
+function toggleSmartBoardMode() {
+  document.documentElement.classList.toggle('smartboard-mode');
+  const active = document.documentElement.classList.contains('smartboard-mode');
+  if (typeof showToast === 'function') {
+    showToast(active ? 'Mode Smart Board Diaktifkan' : 'Mode Tampilan Standar', 'info');
+  }
+}
+
+function renderMiniCalendar() {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = now.getMonth();
+  const today = now.getDate();
+
+  const namaBulan = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+  const monthEl = document.getElementById('mini-cal-month');
+  const gridEl = document.getElementById('mini-calendar-grid');
+  if (!monthEl || !gridEl) return;
+
+  monthEl.innerText = `${namaBulan[month]} ${year}`;
+  const firstDay = new Date(year, month, 1).getDay();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+  let html = '';
+  for (let i = 0; i < firstDay; i++) {
+    html += `<div></div>`;
+  }
+  for (let d = 1; d <= daysInMonth; d++) {
+    const isToday = d === today;
+    const cls = isToday
+      ? 'w-7 h-7 mx-auto rounded-full bg-[#2b328c] text-white font-bold flex items-center justify-center shadow-xs'
+      : 'py-1.5 text-slate-600 rounded-lg hover:bg-slate-100';
+    html += `<div class="${cls}">${d}</div>`;
+  }
+  gridEl.innerHTML = html;
+}
+
+// Jalankan otomatis saat halaman selesai dimuat
+document.addEventListener('DOMContentLoaded', () => {
+  renderMiniCalendar();
+});
