@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>EduDigital AI — Portal Perangkat Ajar & Kinerja Terpadu</title>
+  <title>Sipintar — Sistem Perangkat Ajar AI & Kinerja Terpadu</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
@@ -35,8 +35,8 @@
       <div class="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-4 text-blue-600 text-3xl">
         <i class="fa-solid fa-graduation-cap"></i>
       </div>
-      <h1 class="text-2xl font-bold text-gray-800 mb-1">EduDigital AI</h1>
-      <p class="text-gray-500 mb-6 text-xs">Portal Perangkat Ajar AI & Kinerja Otomatis — SMAN 1 Bumi Agung</p>
+      <h1 class="text-2xl font-bold text-gray-800 mb-1">Sipintar</h1>
+      <p class="text-gray-500 mb-6 text-xs">Sistem Perangkat Ajar AI & Kinerja Otomatis — SMAN 1 Bumi Agung</p>
 
       <div id="login-error" class="hidden mb-4 bg-red-100 text-red-600 p-2.5 rounded-lg text-xs font-medium"></div>
 
@@ -50,7 +50,7 @@
           <input type="password" id="password" placeholder="••••••••" class="w-full p-3 border border-gray-300 rounded-lg text-sm focus:outline-none focus:border-blue-500" required />
         </div>
         <button type="submit" id="btn-login" class="w-full bg-blue-600 text-white font-bold py-3 rounded-lg hover:bg-blue-700 transition text-sm">
-          Masuk Sistem
+          Masuk ke Sipintar
         </button>
       </form>
     </div>
@@ -64,7 +64,7 @@
       <div class="p-5 flex items-center gap-3 border-b border-gray-800">
         <i class="fa-solid fa-graduation-cap text-2xl text-blue-400"></i>
         <div>
-          <span class="text-lg font-bold tracking-wide block leading-none">EduDigital AI</span>
+          <span class="text-lg font-bold tracking-wide block leading-none">Sipintar</span>
           <span class="text-[11px] text-emerald-400">Auto-Sync Kinerja</span>
         </div>
       </div>
@@ -113,7 +113,7 @@
     <div class="flex-1 flex flex-col min-w-0 overflow-hidden bg-gray-50">
       <!-- Topbar -->
       <header id="app-header" class="h-16 bg-white border-b flex items-center justify-between px-6 shrink-0">
-        <h2 id="page-title" class="text-lg font-bold text-gray-800">Dashboard</h2>
+        <h2 id="page-title" class="text-lg font-bold text-gray-800">Dashboard Sipintar</h2>
         <div id="sync-status" class="text-xs text-gray-600 flex items-center gap-2 bg-blue-50 px-3 py-1.5 rounded-full border border-blue-100">
           <i class="fa-solid fa-cloud text-blue-500"></i> <span id="sync-text">Tersinkronisasi ke DB_ABSENSI_SEKOLAH</span>
         </div>
@@ -400,7 +400,7 @@
 
     // Restore sesi jika halaman di-refresh
     window.onload = () => {
-      const saved = sessionStorage.getItem('edudigital_user');
+      const saved = sessionStorage.getItem('sipintar_user');
       if (saved) {
         currentUser = JSON.parse(saved);
         initApp();
@@ -421,18 +421,18 @@
 
       if (res.status === 'success') {
         currentUser = res.data;
-        sessionStorage.setItem('edudigital_user', JSON.stringify(currentUser));
+        sessionStorage.setItem('sipintar_user', JSON.stringify(currentUser));
         initApp();
       } else {
         errBox.innerText = res.message || 'Login gagal.';
         errBox.classList.remove('hidden');
       }
       btn.disabled = false;
-      btn.innerText = 'Masuk Sistem';
+      btn.innerText = 'Masuk ke Sipintar';
     }
 
     function handleLogout() {
-      sessionStorage.removeItem('edudigital_user');
+      sessionStorage.removeItem('sipintar_user');
       location.reload();
     }
 
@@ -466,7 +466,7 @@
       if (navItem) navItem.classList.add('active');
 
       const titles = {
-        'dashboard': 'Dashboard Kinerja & Administrasi',
+        'dashboard': 'Dashboard Sipintar',
         'generator': 'Generator Perangkat Ajar AI',
         'arsip-guru': 'Arsip Perangkat Ajar & Cetak RPP',
         'tendik': 'Workspace Kinerja Tenaga Kependidikan',
@@ -658,7 +658,7 @@
 
       win.document.write(`
         <!DOCTYPE html>
-        <html><head><title>Cetak Perangkat Ajar</title>
+        <html><head><title>Cetak Perangkat Ajar — Sipintar</title>
         <script src="https://cdn.tailwindcss.com"><\/script>
         <style>
           body { font-family: 'Times New Roman', serif; padding: 24px; color: #000; background: #fff; }
