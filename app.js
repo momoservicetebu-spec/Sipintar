@@ -1,5 +1,5 @@
 // =========================================================================
-// KONFIGURASI BACKEND GOOGLE APPS SCRIPT SIPINTAR (TAHAP 1, 2, & 3)
+// KONFIGURASI BACKEND GOOGLE APPS SCRIPT SIPINTAR
 // =========================================================================
 const GAS_URL = "https://script.google.com/macros/s/AKfycbxhr5Zg2_97-8YDPnz4sBk_QMYckXnOffmIclULwUpWw51M2eg0K10coB2hfZGJXwhiYQ/exec";
 
@@ -9,6 +9,7 @@ let jurnalList = [];
 let nilaiRaporRows = [];
 let activeDoc = null;
 let kelasState = { kelasAktif: '', tanggal: '', rekap: { hadir: 0, sakit: 0, izin: 0, alpha: 0 } };
+let adminKurikulumData = { rekapGuru: [], perangkat: [], jurnal: [], rekapNilai: [] };
 
 const PANDUAN_MODUL = {
   "Capaian Pembelajaran (CP) dan Tujuan Pembelajaran (TP)": "Menyusun rumusan CP per fase dan menurunkan menjadi daftar TP terukur.",
@@ -114,6 +115,10 @@ async function initApp() {
   if (document.getElementById('pilih-tanggal-presensi')) document.getElementById('pilih-tanggal-presensi').value = today;
   if (document.getElementById('jrn-tanggal')) document.getElementById('jrn-tanggal').value = today;
 
+  if (currentUser.isKurikulum) {
+    document.getElementById('menu-admin-kurikulum').classList.remove('hidden');
+  }
+
   if (currentUser.tipeAkun === 'TENDIK') {
     document.getElementById('menu-tendik').classList.remove('hidden');
   } else {
@@ -127,7 +132,11 @@ async function initApp() {
   }
 
   await muatRiwayat();
-  switchTab('dashboard');
+  if (currentUser.isKurikulum && String(currentUser.userId).startsWith('ADMIN')) {
+    switchTab('admin-kurikulum');
+  } else {
+    switchTab('dashboard');
+  }
 }
 
 function switchTab(tabId) {
@@ -137,11 +146,12 @@ function switchTab(tabId) {
   const target = document.getElementById(`view-${tabId}`);
   if (target) target.classList.remove('hidden');
 
-  const navItem = Array.from(document.querySelectorAll('.sidebar-menu-item')).find(el => el.getAttribute('onclick')?.includes(tabId));
+  const navItem = Array.from(document.querySelectorAll('.sidebar-menu-item')).find(el => el.getAttribute('onclick')?.includes(`'${tabId}'`));
   if (navItem) navItem.classList.add('active');
 
   const titles = {
     'dashboard': 'Dashboard Sipintar',
+    'admin-kurikulum': 'Monitoring Waka Bidang Kurikulum',
     'generator': 'Generator 12 Perangkat Ajar AI',
     'arsip-guru': 'Arsip Perangkat Ajar & Paket Siap Supervisi',
     'kelas-presensi': 'Data Kelas Saya & Rekap Presensi',
@@ -152,6 +162,9 @@ function switchTab(tabId) {
   };
   if (titles[tabId]) document.getElementById('page-title').innerText = titles[tabId];
 
+  if (tabId === 'admin-kurikulum' && !adminKurikulumData.rekapGuru.length) {
+    muatDataAdminKurikulum();
+  }
   if (tabId === 'kelas-presensi' && !document.getElementById('pilih-kelas-select').options.length) {
     muatDataKelasPresensi();
   }
@@ -221,13 +234,133 @@ function renderGuruList() {
       <td class="p-3 font-semibold text-blue-700 text-xs">${item.Jenis_Dokumen}</td>
       <td class="p-3 text-xs">${item.Mata_Pelajaran} • ${item.Kelas}</td>
       <td class="p-3 text-xs max-w-xs truncate">${item.Topik}</td>
-      <td class="p-3 text-center">
-        <button onclick="bukaFormatCetak(riwayatList[${originalIdx}])" class="bg-indigo-100 text-indigo-700 px-3 py-1.5 rounded text-xs font-bold hover:bg-indigo-200">
-          <i class="fa-solid fa-print mr-1"></i> Lihat & Cetak
+      <td class="p-3 text-center whitespace-nowrap">
+        <button onclick="bukaFormatCetak(riwayatList[${originalIdx}])" class="bg-indigo-100 text-indigo-700 px-2.5 py-1.5 rounded text-xs font-bold hover:bg-indigo-200 mr-1">
+          <i class="fa-solid fa-print mr-1"></i> Cetak
+        </button>
+        <button onclick="handleHapusDokumen('${item.ID_Perangkat}', '${item.GuruID}')" class="bg-red-100 text-red-700 px-2.5 py-1.5 rounded text-xs font-bold hover:bg-red-200" title="Hapus Dokumen">
+          <i class="fa-solid fa-trash"></i>
         </button>
       </td>
     </tr>
   `).join('');
+}
+
+async function handleHapusDokumen(idPerangkat, guruId) {
+  if (!confirm('Yakin ingin menghapus dokumen perangkat ajar ini? Skor PKG Anda akan disesuaikan ulang.')) return;
+
+  const res = await callGAS('hapusPerangkatAI', {
+    idPerangkat: idPerangkat,
+    guruId: guruId || currentUser.userId
+  });
+
+  if (res.status === 'success') {
+    showToast(res.message, 'success');
+    await muatRiwayat();
+    if (currentUser.isKurikulum) {
+      muatDataAdminKurikulum();
+    }
+  } else {
+    showToast(res.message || 'Gagal menghapus dokumen.', 'error');
+  }
+}
+
+// =========================================================================
+// HALAMAN ADMIN / WAKA BIDANG KURIKULUM
+// =========================================================================
+async function muatDataAdminKurikulum() {
+  const res = await callGAS('getMonitoringKurikulum');
+  if (res.status !== 'success') return;
+
+  adminKurikulumData = res;
+  document.getElementById('adm-total-guru').innerText = res.summary.totalGuru;
+  document.getElementById('adm-total-perangkat').innerText = res.summary.totalPerangkat;
+  document.getElementById('adm-total-jurnal').innerText = res.summary.totalJurnal;
+  document.getElementById('adm-total-rapor').innerText = res.summary.totalKelasRapor;
+
+  const filterSelect = document.getElementById('adm-filter-guru');
+  const currentVal = filterSelect.value;
+  filterSelect.innerHTML = '<option value="ALL">Semua Guru</option>' +
+    res.rekapGuru.map(g => `<option value="${g.guruId}">${g.nama} (${g.mapel})</option>`).join('');
+  if (currentVal) filterSelect.value = currentVal;
+
+  renderAdminKurikulumTables();
+}
+
+function switchSubTabAdmin(subName) {
+  ['rekap', 'perangkat', 'jurnal', 'nilai'].forEach(name => {
+    document.getElementById(`adm-subtab-${name}`).classList.add('hidden');
+    const btn = document.getElementById(`subtab-btn-${name}`);
+    btn.className = 'px-3.5 py-2 rounded-lg text-xs font-bold bg-gray-100 text-gray-700';
+  });
+  document.getElementById(`adm-subtab-${subName}`).classList.remove('hidden');
+  document.getElementById(`subtab-btn-${subName}`).className = 'px-3.5 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white';
+}
+
+function renderAdminKurikulumTables() {
+  const filterGuru = document.getElementById('adm-filter-guru').value;
+
+  // 1. Rekap Guru
+  const listRekap = adminKurikulumData.rekapGuru.filter(g => filterGuru === 'ALL' || g.guruId === filterGuru);
+  document.getElementById('adm-table-rekap').innerHTML = listRekap.map(g => `
+    <tr class="border-b hover:bg-gray-50">
+      <td class="p-3"><div class="font-semibold text-gray-800">${g.nama}</div><div class="text-[11px] text-gray-400">NIP: ${g.nip}</div></td>
+      <td class="p-3">${g.mapel}</td>
+      <td class="p-3 text-center font-bold text-blue-600">${g.jmlPerangkat}</td>
+      <td class="p-3 text-center font-bold text-emerald-600">${g.jmlJurnal}</td>
+      <td class="p-3 text-center font-bold text-purple-600">${g.kelasDinilai}</td>
+      <td class="p-3 text-center font-bold">${g.skorPKG}</td>
+      <td class="p-3 text-center"><span class="px-2 py-0.5 rounded bg-blue-50 text-blue-700 font-semibold">${g.predikatPKG}</span></td>
+    </tr>
+  `).join('') || '<tr><td colspan="7" class="p-4 text-center text-gray-400">Data kosong.</td></tr>';
+
+  // 2. Semua Perangkat Ajar
+  const listPerangkat = adminKurikulumData.perangkat
+    .map((p, idx) => ({ p, idx }))
+    .filter(({ p }) => filterGuru === 'ALL' || p.GuruID === filterGuru);
+
+  document.getElementById('adm-table-perangkat').innerHTML = listPerangkat.map(({ p, idx }) => `
+    <tr class="border-b hover:bg-gray-50">
+      <td class="p-3">${p.Tanggal}</td>
+      <td class="p-3 font-semibold text-gray-800">${p.Nama_Guru}</td>
+      <td class="p-3 text-blue-700 font-semibold">${p.Jenis_Dokumen}</td>
+      <td class="p-3">${p.Mata_Pelajaran} • ${p.Kelas}</td>
+      <td class="p-3 max-w-xs truncate">${p.Topik}</td>
+      <td class="p-3 text-center whitespace-nowrap">
+        <button onclick="bukaFormatCetak(adminKurikulumData.perangkat[${idx}])" class="bg-indigo-100 text-indigo-700 px-2.5 py-1.5 rounded font-bold hover:bg-indigo-200 mr-1">
+          <i class="fa-solid fa-eye mr-1"></i> Cek & Cetak
+        </button>
+        <button onclick="handleHapusDokumen('${p.ID_Perangkat}', '${p.GuruID}')" class="bg-red-100 text-red-700 px-2.5 py-1.5 rounded font-bold hover:bg-red-200" title="Hapus Dokumen">
+          <i class="fa-solid fa-trash"></i>
+        </button>
+      </td>
+    </tr>
+  `).join('') || '<tr><td colspan="6" class="p-4 text-center text-gray-400">Belum ada perangkat ajar.</td></tr>';
+
+  // 3. Semua Jurnal Mengajar
+  const listJurnal = adminKurikulumData.jurnal.filter(j => filterGuru === 'ALL' || String(j.ID_Guru || j.GuruID) === filterGuru);
+  document.getElementById('adm-table-jurnal').innerHTML = listJurnal.map(j => `
+    <tr class="border-b hover:bg-gray-50">
+      <td class="p-3">${j.Tanggal} <span class="text-gray-400">(Jam ${j.Jam_Ke})</span></td>
+      <td class="p-3 font-semibold text-gray-800">${j.Nama_Guru}</td>
+      <td class="p-3">${j.Kelas} • ${j.Mata_Pelajaran}</td>
+      <td class="p-3">${j.Materi_Pokok}</td>
+      <td class="p-3 text-center font-semibold">H:${j.Hadir} | S:${j.Sakit} | I:${j.Izin} | A:${j.Alpha}</td>
+    </tr>
+  `).join('') || '<tr><td colspan="5" class="p-4 text-center text-gray-400">Belum ada jurnal mengajar.</td></tr>';
+
+  // 4. Status Nilai Rapor
+  const listNilai = adminKurikulumData.rekapNilai.filter(n => filterGuru === 'ALL' || n.guruId === filterGuru);
+  document.getElementById('adm-table-nilai').innerHTML = listNilai.map(n => `
+    <tr class="border-b hover:bg-gray-50">
+      <td class="p-3">${n.tahunAjaran} (${n.semester})</td>
+      <td class="p-3 font-semibold text-gray-800">${n.namaGuru}</td>
+      <td class="p-3">${n.kelas} • ${n.mapel}</td>
+      <td class="p-3 text-center font-bold">${n.jumlahSiswa} Siswa</td>
+      <td class="p-3 text-center font-bold text-emerald-600">${n.sudahDeskripsi} / ${n.jumlahSiswa} Terisi</td>
+      <td class="p-3 text-gray-500">${n.updatedAt}</td>
+    </tr>
+  `).join('') || '<tr><td colspan="6" class="p-4 text-center text-gray-400">Belum ada data nilai rapor.</td></tr>';
 }
 
 // =========================================================================
@@ -683,6 +816,8 @@ async function handleGeneratePerangkat() {
 
   if (res.status === 'success') {
     activeDoc = {
+      ID_Perangkat: res.id,
+      GuruID: payload.guruId,
       Tanggal: new Date().toISOString().substring(0, 10),
       Jenis_Dokumen: payload.jenisDokumen,
       Mata_Pelajaran: payload.mapel,
