@@ -1612,3 +1612,122 @@ function renderMiniCalendar() {
 document.addEventListener('DOMContentLoaded', () => {
   renderMiniCalendar();
 });
+
+// =========================================================================
+// ASISTEN AI KHUSUS TENAGA KEPENDIDIKAN (NARASI SKP & NASKAH DINAS TU)
+// =========================================================================
+let activeDokumenTendikAI = null;
+
+function switchSubTendik(mode) {
+  const viewLog = document.getElementById('subtu-view-logbook');
+  const viewDok = document.getElementById('subtu-view-dokumen-ai');
+  const btnLog = document.getElementById('btn-subtu-logbook');
+  const btnDok = document.getElementById('btn-subtu-dokumen-ai');
+
+  if (mode === 'dokumen-ai') {
+    viewLog?.classList.add('hidden');
+    viewDok?.classList.remove('hidden');
+    if (btnLog) btnLog.className = 'px-4 py-2.5 rounded-xl text-xs font-bold bg-white text-gray-700 border border-gray-200 hover:bg-indigo-50';
+    if (btnDok) btnDok.className = 'px-4 py-2.5 rounded-xl text-xs font-bold bg-purple-600 text-white shadow-xs';
+    const unitEl = document.getElementById('tu-dok-unit');
+    if (unitEl && !unitEl.value) unitEl.value = currentUser?.jabatan || 'Tenaga Kependidikan';
+  } else {
+    viewDok?.classList.add('hidden');
+    viewLog?.classList.remove('hidden');
+    if (btnDok) btnDok.className = 'px-4 py-2.5 rounded-xl text-xs font-bold bg-white text-gray-700 border border-gray-200 hover:bg-indigo-50';
+    if (btnLog) btnLog.className = 'px-4 py-2.5 rounded-xl text-xs font-bold bg-[#2b328c] text-white shadow-xs';
+  }
+}
+
+async function generateNarasiKinerjaTendikAI() {
+  const promptInput = document.getElementById('tu-ai-prompt');
+  const catatan = (promptInput?.value || '').trim();
+  if (!catatan) {
+    return showToast('Ketik terlebih dahulu catatan singkat kegiatan Anda hari ini.', 'warning');
+  }
+
+  const btn = document.getElementById('btn-tu-ai-narasi');
+  const oldHtml = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Menyusun...';
+
+  const res = await callGAS('generateNarasiTendikAI', {
+    catatanSingkat: catatan,
+    jabatan: currentUser?.jabatan || 'Tenaga Kependidikan'
+  });
+
+  btn.disabled = false;
+  btn.innerHTML = oldHtml;
+
+  if (res.status === 'success' && res.hasil) {
+    document.getElementById('tu-jenis-target').value = res.hasil.jenisTarget || 'Non-Trajectory';
+    document.getElementById('tu-rencana-aksi').value = res.hasil.rencanaAksi || '';
+    document.getElementById('tu-kegiatan').value = res.hasil.kegiatan || '';
+    document.getElementById('tu-realisasi').value = res.hasil.realisasi || '1 Kegiatan';
+    document.getElementById('tu-is-selesai').checked = Boolean(res.hasil.isSelesai);
+    showToast('Narasi SKP berhasil disusun otomatis oleh AI!', 'success');
+  } else {
+    showToast(res.message || 'Gagal menyusun narasi AI.', 'error');
+  }
+}
+
+async function handleGenerateDokumenTendikAI() {
+  const btn = document.getElementById('btn-gen-dok-tu');
+  const oldHtml = btn.innerHTML;
+
+  try {
+    const payload = {
+      jenisDokumen: getValSafe('tu-dok-jenis'),
+      nomorSurat: assertCleanInput(getValSafe('tu-dok-nomor'), 'Nomor Surat'),
+      unitPembuat: assertCleanInput(getValSafe('tu-dok-unit'), 'Unit Pembuat'),
+      rincian: assertCleanInput(getValSafe('tu-dok-rincian'), 'Rincian Isi')
+    };
+
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> AI Sedang Menyusun Naskah Dinas...';
+
+    const res = await callGAS('generateDokumenTendikAI', payload);
+    btn.disabled = false;
+    btn.innerHTML = oldHtml;
+
+    if (res.status === 'success') {
+      activeDokumenTendikAI = {
+        jenisDokumen: payload.jenisDokumen,
+        unitPembuat: payload.unitPembuat,
+        nomorSurat: payload.nomorSurat,
+        konten: res.konten
+      };
+      document.getElementById('preview-dok-tu-ai').innerHTML = marked.parse(res.konten || '');
+      showToast('Naskah dinas berhasil disusun AI!', 'success');
+    } else {
+      showToast(res.message || 'Gagal membuat naskah dinas.', 'error');
+    }
+  } catch (e) {
+    btn.disabled = false;
+    btn.innerHTML = oldHtml;
+    showToast(e.message, 'error');
+  }
+}
+
+function copyDokumenTendikAI() {
+  if (!activeDokumenTendikAI?.konten) return showToast('Belum ada dokumen untuk disalin.', 'warning');
+  navigator.clipboard.writeText(activeDokumenTendikAI.konten);
+  showToast('Teks naskah dinas disalin ke clipboard!', 'success');
+}
+
+function cetakDokumenTendikAI() {
+  if (!activeDokumenTendikAI?.konten) return showToast('Susun naskah dinas terlebih dahulu.', 'warning');
+
+  document.getElementById('print-judul-dok').innerText = activeDokumenTendikAI.jenisDokumen.toUpperCase();
+  document.getElementById('print-mapel').innerText = activeDokumenTendikAI.unitPembuat || 'Tata Usaha';
+  document.getElementById('print-kelas').innerText = 'SMAN 1 Bumi Agung';
+  document.getElementById('print-topik').innerText = activeDokumenTendikAI.nomorSurat || '-';
+  document.getElementById('print-guru').innerText = currentUser?.nama || '-';
+  document.getElementById('print-ttd-guru').innerText = currentUser?.nama || '-';
+  document.getElementById('print-nip-guru').innerText = currentUser?.nip || '-';
+  document.getElementById('print-tanggal').innerText = new Date().toLocaleDateString('id-ID', {
+    day: 'numeric', month: 'long', year: 'numeric'
+  });
+  document.getElementById('print-konten-body').innerHTML = marked.parse(activeDokumenTendikAI.konten);
+  switchTab('print');
+}
