@@ -1462,35 +1462,6 @@ async function handleGeneratePerangkat() {
   }
 }
 
-async function handleSimpanTendik() {
-  const btn = document.getElementById('btn-simpan-tu');
-  try {
-    const payload = {
-      kategori: document.getElementById('tu-kategori').value,
-      judulPekerjaan: assertCleanInput(document.getElementById('tu-judul').value, 'Judul Pekerjaan'),
-      durasiMenit: document.getElementById('tu-durasi').value,
-      outputAI: assertCleanInput(document.getElementById('tu-output').value, 'Catatan')
-    };
-
-    btn.disabled = true;
-    btn.innerText = 'Menyimpan...';
-
-    const res = await callGAS('simpanKerjaTendik', payload);
-    btn.disabled = false;
-    btn.innerText = 'Simpan & Update Skor Kinerja';
-
-    if (res.status === 'success') {
-      showToast(res.message, 'success');
-      document.getElementById('tu-judul').value = '';
-      document.getElementById('tu-output').value = '';
-      await muatRiwayat();
-    } else {
-      showToast(res.message || 'Gagal menyimpan data.', 'error');
-    }
-  } catch (e) {
-    showToast(e.message, 'error');
-  }
-}
 
 function copyTeksPerangkat() {
   if (!activeDoc || !activeDoc.Konten_AI) return showToast('Belum ada dokumen untuk disalin.', 'warning');
