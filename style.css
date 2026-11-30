@@ -1,0 +1,103 @@
+body, html {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  font-family: 'Inter', sans-serif;
+  background-color: #f3f4f6;
+}
+
+.bg-login {
+  background: linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%);
+}
+
+.sidebar-menu-item {
+  padding: 11px 15px;
+  margin: 5px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.2s;
+  color: #cbd5e1;
+  font-size: 14px;
+}
+
+.sidebar-menu-item:hover,
+.sidebar-menu-item.active {
+  background-color: #3b82f6;
+  color: #ffffff;
+}
+
+/* Styling hasil render dokumen AI */
+.rpp-html-content h1,
+.rpp-html-content h2,
+.rpp-html-content h3 {
+  font-weight: 700;
+  margin-top: 14px;
+  margin-bottom: 6px;
+  color: #111827;
+}
+
+.rpp-html-content h1 {
+  font-size: 1.2rem;
+  text-transform: uppercase;
+  border-bottom: 1px solid #d1d5db;
+  padding-bottom: 4px;
+}
+
+.rpp-html-content h2 {
+  font-size: 1.05rem;
+  background: #f3f4f6;
+  padding: 4px 8px;
+  border-left: 4px solid #1e3a8a;
+}
+
+.rpp-html-content h3 {
+  font-size: 0.98rem;
+}
+
+.rpp-html-content p {
+  margin-bottom: 8px;
+  line-height: 1.6;
+}
+
+.rpp-html-content ul {
+  list-style-type: disc;
+  padding-left: 1.5rem;
+  margin-bottom: 10px;
+}
+
+.rpp-html-content ol {
+  list-style-type: decimal;
+  padding-left: 1.5rem;
+  margin-bottom: 10px;
+}
+
+.rpp-html-content table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 12px 0;
+  border: 1px solid #000;
+}
+
+.rpp-html-content th,
+.rpp-html-content td {
+  border: 1px solid #000;
+  padding: 8px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.rpp-html-content th {
+  background-color: #f3f4f6;
+  font-weight: 700;
+}
+
+/* Pemisah halaman saat cetak bundel Paket Supervisi */
+.supervisi-section {
+  margin-bottom: 24px;
+}
+
+@media print {
+  .page-break {
+    page-break-before: always;
+  }
+}
