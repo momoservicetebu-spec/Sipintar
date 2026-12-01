@@ -46,7 +46,7 @@ function escapeHtml(str) {
 // Validasi client-side terhadap pola injeksi SQL / karakter berbahaya
 function assertCleanInput(text, fieldName = 'Input') {
   const val = String(text || '');
-  if (/(\b(union\s+select|drop\s+table|insert\s+into|delete\s+from|update\s+\w+\s+set|exec\s*\()\b|--|\/\*|\*\/)/i.test(val)) {
+  if (/(\b(union\s+all\s+select|union\s+select|drop\s+table|drop\s+database|truncate\s+table|exec\s*\(|xp_cmdshell)\b)/i.test(val)) {
     throw new Error(`${fieldName} mengandung karakter/perintah yang diblokir sistem keamanan.`);
   }
   return val;
